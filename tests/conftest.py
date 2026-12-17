@@ -41,7 +41,7 @@ def _database():
 @pytest.fixture
 def db(_database):
     with get_engine().begin() as conn:
-        conn.execute(text("TRUNCATE releases RESTART IDENTITY"))
+        conn.execute(text("TRUNCATE releases RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture

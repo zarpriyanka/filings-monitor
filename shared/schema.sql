@@ -11,3 +11,18 @@ CREATE TABLE IF NOT EXISTS releases (
 );
 
 CREATE INDEX IF NOT EXISTS ix_releases_published_on ON releases (published_on DESC);
+
+-- What the AI step worked out. One row per release, kept apart from the facts above.
+CREATE TABLE IF NOT EXISTS analyses (
+    release_id     BIGINT PRIMARY KEY REFERENCES releases (id) ON DELETE CASCADE,
+    summary        TEXT        NOT NULL,
+    companies      TEXT[]      NOT NULL,
+    topic          TEXT        NOT NULL,
+    severity       TEXT        NOT NULL CHECK (severity IN ('low', 'medium', 'high')),
+    model          TEXT        NOT NULL,
+    prompt_version INTEGER     NOT NULL,
+    body_md5       TEXT        NOT NULL,
+    analyzed_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_analyses_topic ON analyses (topic);

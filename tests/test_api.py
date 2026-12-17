@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from api.app import create_app
-from shared.db import Release, new_session
+from shared.db import Release, ReleaseAnalysis, new_session
 
 
 @pytest.fixture
@@ -24,6 +24,19 @@ def client(db):
                     s3_key=f"raw/sec/{number}.html",
                 )
             )
+        session.flush()
+        session.add(
+            ReleaseAnalysis(
+                release_id=1,
+                summary="An adviser paid a penalty.",
+                companies=["Example LLC"],
+                topic="enforcement",
+                severity="high",
+                model="test",
+                prompt_version=1,
+                body_md5="x",
+            )
+        )
     return create_app().test_client()
 
 
@@ -49,6 +62,8 @@ def test_list_is_newest_first(client):
         ({"date_from": "2026-02-05"}, ["2026-3", "2026-2"]),
         ({"date_to": "2026-02-05"}, ["2026-2", "2026-1"]),
         ({"page": 2, "page_size": 2}, ["2026-1"]),
+        ({"topic": "enforcement", "severity": "high"}, ["2026-1"]),
+        ({"topic": "enforcement", "severity": "low"}, []),
     ],
 )
 def test_filters(client, params, expected):
@@ -66,6 +81,7 @@ def test_total_counts_all_matches_not_just_the_page(client):
         "page_size=500",
         "date_from=soon",
         "typo=1",
+        "topic=gossip",
         "date_from=2026-03-01&date_to=2026-01-01",
     ],
 )
@@ -81,3 +97,13 @@ def test_get_one(client):
 
 def test_get_missing_returns_404(client):
     assert client.get("/releases/2026-999").status_code == 404
+
+
+def test_analysis_is_included_when_there_is_one(client):
+    assert client.get("/releases/2026-1").json["analysis"] == {
+        "summary": "An adviser paid a penalty.",
+        "companies": ["Example LLC"],
+        "topic": "enforcement",
+        "severity": "high",
+    }
+    assert client.get("/releases/2026-2").json["analysis"] is None

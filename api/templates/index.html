@@ -6,9 +6,12 @@
   <title>Filings Monitor</title>
   <style>
     body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1c2430; }
-    form { display: flex; gap: .5rem; margin: 1rem 0; }
-    input { flex: 1; min-width: 0; padding: .5rem; font: inherit; }
+    form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+    input { flex: 1 1 100%; min-width: 0; padding: .5rem; font: inherit; }
+    select { flex: 1; padding: .5rem; font: inherit; }
     button { padding: .5rem 1rem; font: inherit; }
+    li p { margin: .25rem 0; }
+    .high { color: #a61b1b; font-weight: 600; }
     ul { list-style: none; padding: 0; }
     li { padding: .75rem 0; border-top: 1px solid #d5dae1; }
     small, #status { color: #566070; }
@@ -18,17 +21,45 @@
   <h1>Filings Monitor</h1>
   <form id="search">
     <input id="q" type="search" aria-label="Search releases" placeholder="Search SEC press releases">
+    <select id="topic" aria-label="Topic">
+      <option value="">All topics</option>
+      <option value="enforcement">Enforcement</option>
+      <option value="rulemaking">Rulemaking</option>
+      <option value="guidance">Guidance</option>
+      <option value="reports">Reports</option>
+      <option value="events">Events</option>
+      <option value="administration">Administration</option>
+      <option value="other">Other</option>
+    </select>
+    <select id="severity" aria-label="Severity">
+      <option value="">Any severity</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+    </select>
     <button>Search</button>
   </form>
   <p id="status" role="status"></p>
   <ul id="results"></ul>
+  <small>Summaries, topics and severity are AI-generated. Check the linked release.</small>
   <script>
     const list = document.getElementById("results");
     const status = document.getElementById("status");
 
-    async function load(q) {
+    // textContent keeps scraped or AI-written text from running as HTML
+    function el(tag, text, className = "") {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      node.className = className;
+      return node;
+    }
+
+    async function load() {
       const params = new URLSearchParams({ page_size: 50 });
-      if (q) params.set("q", q);
+      for (const id of ["q", "topic", "severity"]) {
+        const value = document.getElementById(id).value.trim();
+        if (value) params.set(id, value);
+      }
       try {
         const res = await fetch(`/releases?${params}`);
         if (!res.ok) throw new Error(res.status);
@@ -36,12 +67,16 @@
         status.textContent = `${data.total} release${data.total === 1 ? "" : "s"}`;
         list.replaceChildren(...data.items.map(item => {
           const li = document.createElement("li");
-          const link = document.createElement("a");
+          const link = el("a", item.title);
           link.href = item.url;
-          link.textContent = item.title;  // textContent keeps scraped text from running as HTML
-          const meta = document.createElement("small");
-          meta.textContent = `${item.published_on} · ${item.release_number}`;
-          li.append(link, document.createElement("br"), meta);
+          li.append(link, document.createElement("br"));
+          li.append(el("small", `${item.published_on} · ${item.release_number}`));
+          const ai = item.analysis;
+          if (ai) {
+            li.append(el("small", ` · ${ai.topic} · `), el("small", `${ai.severity} severity`, ai.severity));
+            li.append(el("p", ai.summary));
+            if (ai.companies.length) li.append(el("small", `Companies: ${ai.companies.join(", ")}`));
+          }
           return li;
         }));
       } catch (err) {
@@ -51,9 +86,9 @@
 
     document.getElementById("search").addEventListener("submit", e => {
       e.preventDefault();
-      load(document.getElementById("q").value.trim());
+      load();
     });
-    load("");
+    load();
   </script>
 </body>
 </html>

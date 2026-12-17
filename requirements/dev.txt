@@ -1,5 +1,6 @@
 -r scraper.txt
 -r processor.txt
+-r analyzer.txt
 -r api.txt
 moto[s3]==5.2.7
 pytest==9.1.1

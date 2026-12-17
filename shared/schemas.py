@@ -1,8 +1,14 @@
 """Pydantic models (like DTOs with Bean Validation)."""
 
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+Topic = Literal[
+    "enforcement", "rulemaking", "guidance", "reports", "events", "administration", "other"
+]
+Severity = Literal["low", "medium", "high"]
 
 
 class ParsedRelease(BaseModel):
@@ -16,6 +22,25 @@ class ParsedRelease(BaseModel):
     s3_key: str
 
 
+class Analysis(BaseModel):
+    """What Gemini must return. Anything else is rejected, not saved."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    summary: str
+    companies: list[str]
+    topic: Topic
+    severity: Severity
+
+    @field_validator("summary")
+    @classmethod
+    def check_summary(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not 1 <= len(value) <= 1000:
+            raise ValueError("summary must be 1 to 1000 characters")
+        return value
+
+
 class ReleaseQuery(BaseModel):
     """Query parameters for GET /releases."""
 
@@ -24,6 +49,8 @@ class ReleaseQuery(BaseModel):
     q: str | None = Field(default=None, max_length=200)
     date_from: date | None = None
     date_to: date | None = None
+    topic: Topic | None = None
+    severity: Severity | None = None
     page: int = Field(default=1, ge=1, le=10_000)
     page_size: int = Field(default=20, ge=1, le=100)
 
@@ -41,6 +68,7 @@ class ReleaseSummary(BaseModel):
     title: str
     published_on: date
     url: str
+    analysis: Analysis | None
 
 
 class ReleaseDetail(ReleaseSummary):

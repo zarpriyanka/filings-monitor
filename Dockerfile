@@ -22,7 +22,13 @@ COPY shared/ shared/
 COPY scraper/ scraper/
 CMD ["python", "-m", "scraper.handler"]
 
-FROM scraper AS tests
+FROM base AS analyzer
+RUN pip install --no-cache-dir -r requirements/analyzer.txt
+COPY shared/ shared/
+COPY analyzer/ analyzer/
+CMD ["python", "-m", "analyzer.handler"]
+
+FROM base AS tests
 RUN pip install --no-cache-dir -r requirements/dev.txt
 COPY . .
 CMD ["sh", "-c", "ruff check . && pytest -v"]

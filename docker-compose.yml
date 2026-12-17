@@ -56,6 +56,16 @@ services:
       db: { condition: service_healthy }
       s3: { condition: service_healthy }
 
+  analyzer:
+    build: { context: ., target: analyzer }
+    profiles: [jobs]
+    environment:
+      DATABASE_URL: postgresql+psycopg://filings:filings@db:5432/filings
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+    depends_on:
+      db: { condition: service_healthy }
+
   tests:
     build: { context: ., target: tests }
     profiles: [jobs]

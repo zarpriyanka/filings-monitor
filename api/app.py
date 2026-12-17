@@ -3,8 +3,9 @@
 from flask import Flask, jsonify, render_template, request
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.orm import joinedload
 
-from shared.db import Release, new_session
+from shared.db import Release, ReleaseAnalysis, new_session
 from shared.schemas import ReleaseDetail, ReleaseQuery, ReleaseSummary
 
 
@@ -38,11 +39,16 @@ def create_app() -> Flask:
             filters.append(Release.published_on >= query.date_from)
         if query.date_to:
             filters.append(Release.published_on <= query.date_to)
+        if query.topic:
+            filters.append(Release.analysis.has(ReleaseAnalysis.topic == query.topic))
+        if query.severity:
+            filters.append(Release.analysis.has(ReleaseAnalysis.severity == query.severity))
 
         with new_session() as session:
             total = session.scalar(select(func.count()).select_from(Release).where(*filters))
             rows = session.scalars(
                 select(Release)
+                .options(joinedload(Release.analysis))
                 .where(*filters)
                 .order_by(Release.published_on.desc(), Release.id.desc())
                 .limit(query.page_size)

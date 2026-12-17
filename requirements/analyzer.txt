@@ -1,0 +1,4 @@
+-r base.txt
+google-genai==3.11.1
+psycopg[binary]==3.3.10
+SQLAlchemy==2.1.10
