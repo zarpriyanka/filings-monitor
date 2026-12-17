@@ -1,0 +1,3 @@
+-r scraper.txt
+-r processor.txt
+-r analyzer.txt

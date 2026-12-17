@@ -19,6 +19,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 for noisy in ("httpx", "httpx2", "google_genai"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 log = logging.getLogger("analyzer")
+log.setLevel(logging.INFO)  # Lambda sets up logging first and hides INFO by default
 
 
 def find_pending(limit: int) -> list:

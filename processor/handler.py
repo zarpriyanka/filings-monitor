@@ -18,6 +18,7 @@ from shared.storage import RawPageStore
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logging.getLogger("botocore").setLevel(logging.WARNING)
 log = logging.getLogger("processor")
+log.setLevel(logging.INFO)  # Lambda sets up logging first and hides INFO by default
 
 
 def save_release(session: Session, release: ParsedRelease) -> None:

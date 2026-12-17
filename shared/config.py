@@ -1,8 +1,10 @@
 """Settings, read from environment variables (like @ConfigurationProperties)."""
 
+import os
 from functools import lru_cache
 
-from pydantic import SecretStr
+import boto3
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -18,7 +20,35 @@ class Settings(BaseSettings):
     max_analyses: int = 25  # most releases sent to Gemini per run
     analysis_delay_seconds: float = 5.0
 
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg(cls, url: str) -> str:
+        """Neon gives out postgresql://... but SQLAlchemy also needs the driver's name."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
+
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(**load_secrets())
+
+
+def load_secrets() -> dict[str, str]:
+    """On AWS, secrets come from Parameter Store. Locally this does nothing.
+
+    The Lambda is told only the parameter's name, e.g. DATABASE_URL_PARAM=/filings-monitor/...
+    """
+    names = {
+        field: os.environ[f"{field.upper()}_PARAM"]
+        for field in ("database_url", "gemini_api_key")
+        if f"{field.upper()}_PARAM" in os.environ
+    }
+    if not names:
+        return {}
+    ssm = boto3.client("ssm")
+    return {
+        field: ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+        for field, name in names.items()
+    }

@@ -28,6 +28,24 @@ Open http://localhost:8000.
 
 Stop with `docker compose down`. Add `-v` to delete the saved data too.
 
+## Run it on AWS
+
+You need the AWS CLI, Docker, a Postgres database such as Neon (`NEON_DATABASE_URL` in `.env`)
+with `shared/schema.sql` applied, and an AWS profile called `filings`.
+
+```bash
+./deploy/deploy.sh     # create or update everything
+./deploy/run.sh        # run the pipeline now instead of waiting for the schedule
+./deploy/destroy.sh    # delete everything on AWS
+```
+
+Every day at 6:00 pm Eastern the scraper saves new pages to S3. Each new file starts the
+processor, and the analyzer runs at 6:15 pm. To see that data in the local web page:
+
+```bash
+API_DATABASE_URL=$(grep '^NEON_DATABASE_URL=' .env | cut -d= -f2-) docker compose up -d --build api
+```
+
 ## API
 
 | Endpoint | Returns |
@@ -51,6 +69,9 @@ Postgres database. They never contact the SEC, AWS or Google.
 
 ## Design notes
 
+- **Least privilege.** Each Lambda has its own role. The scraper can't read any secret, the processor
+  can only read pages, and the analyzer can't reach S3.
+- **Secrets stay out of the code.** They live encrypted in AWS Parameter Store.
 - **Raw pages are kept.** If the parser changes, pages can be reprocessed without scraping again.
 - **Reruns are safe.** The scraper skips pages it has, and the processor updates rather than duplicates.
 - **AI output is checked.** Answers must match a fixed format, and any company the release never

@@ -48,7 +48,9 @@ class GeminiAnalyzer:
             api_key=api_key,
             http_options=types.HttpOptions(
                 timeout=60_000,
-                httpx_client=http_client,
+                # Always our own client: the library switches to httpx when that is
+                # installed too, and then raises errors we wouldn't catch below.
+                httpx_client=http_client or httpx2.Client(),
                 retry_options=types.HttpRetryOptions(
                     attempts=3, initial_delay=2, http_status_codes=[500, 502, 503, 504]
                 ),

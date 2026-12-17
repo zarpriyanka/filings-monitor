@@ -30,7 +30,8 @@ services:
   api:
     build: { context: ., target: api }
     environment:
-      DATABASE_URL: postgresql+psycopg://filings:filings@db:5432/filings
+      # Set API_DATABASE_URL to show the cloud data instead (see README)
+      DATABASE_URL: ${API_DATABASE_URL:-postgresql+psycopg://filings:filings@db:5432/filings}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       db: { condition: service_healthy }

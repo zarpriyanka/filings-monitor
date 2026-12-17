@@ -2,6 +2,7 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -145,3 +146,20 @@ def test_wrong_key_stops_the_run(gemini, releases):
     with pytest.raises(errors.ClientError):
         analyze_pending(gemini.analyzer, 25, 0)
     assert len(gemini.requests) == 1
+
+
+def test_network_failure_is_handled_by_the_default_client(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+
+    def no_network(self, request):
+        raise httpx2.ConnectError("no network")
+
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", no_network)
+    with pytest.raises(AnalysisFailed, match="unavailable"):
+        GeminiAnalyzer("test-key", "test-model").analyze("Title", "Body")
+
+
+def test_every_lambda_names_its_code_folder():
+    # "aws cloudformation package" skips CodeUri under Globals and would upload an empty app
+    template = (Path(__file__).parents[1] / "deploy" / "template.yaml").read_text()
+    assert template.count("      CodeUri: ../build/lambda") == 3

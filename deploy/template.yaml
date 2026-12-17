@@ -1,0 +1,132 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Filings Monitor - scrape SEC press releases, save them to Postgres, tag them with Gemini
+
+Parameters:
+  ContactEmail:
+    Type: String
+    Description: Sent to the SEC in the User-Agent header
+  GeminiModel:
+    Type: String
+    Default: gemini-3.1-flash-lite
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [x86_64]
+    MemorySize: 512
+
+Resources:
+  # ---------- Storage ----------
+  RawBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # A fixed name (not !Ref) below avoids a loop: bucket -> processor -> its role -> bucket
+      BucketName: !Sub filings-monitor-raw-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # ---------- Lambda 1: daily, saves new pages to S3 ----------
+  Scraper:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: filings-monitor-scraper
+      Handler: scraper.handler.lambda_handler
+      CodeUri: ../build/lambda # 'aws cloudformation package' ignores this under Globals
+      Timeout: 300
+      LoggingConfig: { LogGroup: !Ref ScraperLogs }
+      Environment:
+        Variables:
+          S3_BUCKET: !Sub filings-monitor-raw-${AWS::AccountId}-${AWS::Region}
+          CONTACT_EMAIL: !Ref ContactEmail
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub arn:${AWS::Partition}:s3:::filings-monitor-raw-${AWS::AccountId}-${AWS::Region}/raw/sec/*
+            # Without this, S3 answers "forbidden" instead of "not found" for a new page
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !Sub arn:${AWS::Partition}:s3:::filings-monitor-raw-${AWS::AccountId}-${AWS::Region}
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 18 * * ? *)
+            ScheduleExpressionTimezone: America/New_York
+
+  # ---------- Lambda 2: runs for each new file in S3 ----------
+  Processor:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: filings-monitor-processor
+      Handler: processor.handler.lambda_handler
+      CodeUri: ../build/lambda # 'aws cloudformation package' ignores this under Globals
+      Timeout: 60
+      LoggingConfig: { LogGroup: !Ref ProcessorLogs }
+      Environment:
+        Variables:
+          DATABASE_URL_PARAM: /filings-monitor/database-url
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub arn:${AWS::Partition}:s3:::filings-monitor-raw-${AWS::AccountId}-${AWS::Region}/raw/sec/*
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/filings-monitor/database-url
+      Events:
+        NewPage:
+          Type: S3
+          Properties:
+            Bucket: !Ref RawBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - { Name: prefix, Value: raw/sec/ }
+                  - { Name: suffix, Value: .html }
+
+  # ---------- Lambda 3: daily, adds AI summaries and tags ----------
+  Analyzer:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: filings-monitor-analyzer
+      Handler: analyzer.handler.lambda_handler
+      CodeUri: ../build/lambda # 'aws cloudformation package' ignores this under Globals
+      Timeout: 600
+      LoggingConfig: { LogGroup: !Ref AnalyzerLogs }
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0 # the next daily run picks up whatever is left
+      Environment:
+        Variables:
+          DATABASE_URL_PARAM: /filings-monitor/database-url
+          GEMINI_API_KEY_PARAM: /filings-monitor/gemini-api-key
+          GEMINI_MODEL: !Ref GeminiModel
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource:
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/filings-monitor/database-url
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/filings-monitor/gemini-api-key
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(15 18 * * ? *)
+            ScheduleExpressionTimezone: America/New_York
+
+  # ---------- Logs, deleted after two weeks ----------
+  ScraperLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/filings-monitor-scraper, RetentionInDays: 14 }
+  ProcessorLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/filings-monitor-processor, RetentionInDays: 14 }
+  AnalyzerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/filings-monitor-analyzer, RetentionInDays: 14 }

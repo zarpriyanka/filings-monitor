@@ -13,6 +13,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logging.getLogger("botocore").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("scraper")
+log.setLevel(logging.INFO)  # Lambda sets up logging first and hides INFO by default
 
 
 def scrape(scraper: SecScraper, store: RawPageStore, limit: int) -> dict[str, int]:
