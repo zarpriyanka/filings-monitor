@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Filings Monitor</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1c2430; }
+    form { display: flex; gap: .5rem; margin: 1rem 0; }
+    input { flex: 1; min-width: 0; padding: .5rem; font: inherit; }
+    button { padding: .5rem 1rem; font: inherit; }
+    ul { list-style: none; padding: 0; }
+    li { padding: .75rem 0; border-top: 1px solid #d5dae1; }
+    small, #status { color: #566070; }
+  </style>
+</head>
+<body>
+  <h1>Filings Monitor</h1>
+  <form id="search">
+    <input id="q" type="search" aria-label="Search releases" placeholder="Search SEC press releases">
+    <button>Search</button>
+  </form>
+  <p id="status" role="status"></p>
+  <ul id="results"></ul>
+  <script>
+    const list = document.getElementById("results");
+    const status = document.getElementById("status");
+
+    async function load(q) {
+      const params = new URLSearchParams({ page_size: 50 });
+      if (q) params.set("q", q);
+      try {
+        const res = await fetch(`/releases?${params}`);
+        if (!res.ok) throw new Error(res.status);
+        const data = await res.json();
+        status.textContent = `${data.total} release${data.total === 1 ? "" : "s"}`;
+        list.replaceChildren(...data.items.map(item => {
+          const li = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = item.url;
+          link.textContent = item.title;  // textContent keeps scraped text from running as HTML
+          const meta = document.createElement("small");
+          meta.textContent = `${item.published_on} · ${item.release_number}`;
+          li.append(link, document.createElement("br"), meta);
+          return li;
+        }));
+      } catch (err) {
+        status.textContent = "Could not load releases. Is the database running?";
+      }
+    }
+
+    document.getElementById("search").addEventListener("submit", e => {
+      e.preventDefault();
+      load(document.getElementById("q").value.trim());
+    });
+    load("");
+  </script>
+</body>
+</html>

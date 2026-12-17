@@ -1,0 +1,68 @@
+x-aws: &aws
+  AWS_ENDPOINT_URL: http://s3:5000   # the local stand-in, not real AWS
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+  AWS_DEFAULT_REGION: us-east-1
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: filings
+      POSTGRES_PASSWORD: filings
+      POSTGRES_DB: filings
+    ports: ["127.0.0.1:5433:5432"]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./shared/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "filings"]
+      interval: 2s
+      retries: 30
+
+  s3:
+    image: motoserver/moto:5.2.6     # keeps files in memory, so a restart empties it
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:5000/moto-api/')"]
+      interval: 2s
+      retries: 30
+
+  api:
+    build: { context: ., target: api }
+    environment:
+      DATABASE_URL: postgresql+psycopg://filings:filings@db:5432/filings
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  # One-off jobs: started with "docker compose run", not "up"
+  scraper:
+    build: { context: ., target: scraper }
+    profiles: [jobs]
+    environment:
+      <<: *aws
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      MAX_RELEASES: ${MAX_RELEASES:-10}
+    depends_on:
+      s3: { condition: service_healthy }
+
+  processor:
+    build: { context: ., target: processor }
+    profiles: [jobs]
+    environment:
+      <<: *aws
+      DATABASE_URL: postgresql+psycopg://filings:filings@db:5432/filings
+    depends_on:
+      db: { condition: service_healthy }
+      s3: { condition: service_healthy }
+
+  tests:
+    build: { context: ., target: tests }
+    profiles: [jobs]
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://filings:filings@db:5432/filings_test
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db-data:

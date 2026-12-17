@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0" xml:base="https://www.sec.gov/">
+  <channel>
+    <title>Press Releases</title>
+    <link>https://www.sec.gov/</link>
+    <item>
+      <title>    Sample C
+</title>
+      <link>https://www.sec.gov/newsroom/press-releases/2026-903-sample-c</link>
+      <pubDate>Thu, 03 Dec 2026 21:30:00 -0500</pubDate>
+      <dc:creator> </dc:creator>
+    </item>
+    <item>
+      <title>Not a press release</title>
+      <link>https://www.sec.gov/newsroom/whats-new</link>
+      <pubDate>Thu, 03 Dec 2026 09:00:00 -0500</pubDate>
+    </item>
+    <item>
+      <title>Sample B</title>
+      <link>https://www.sec.gov/newsroom/press-releases/2026-902-sample-b</link>
+      <pubDate>Wed, 02 Sep 2026 09:00:00 -0400</pubDate>
+    </item>
+    <item>
+      <title>Sample A</title>
+      <link>https://www.sec.gov/newsroom/press-releases/2026-901-sample-a</link>
+      <pubDate>Mon, 01 Jun 2026 09:00:00 -0400</pubDate>
+    </item>
+  </channel>
+</rss>

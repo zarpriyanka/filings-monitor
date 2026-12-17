@@ -1,0 +1,6 @@
+-r scraper.txt
+-r processor.txt
+-r api.txt
+moto[s3]==5.2.7
+pytest==9.1.1
+ruff==0.17.7
